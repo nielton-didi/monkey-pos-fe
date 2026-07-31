@@ -1,20 +1,28 @@
 import { nanoid } from "nanoid";
-import type { AddOn, MenuCategory, MenuItem, PricingType } from "@/lib/types";
+import type { AddOn, MenuCategory, MenuGroup, MenuItem, MenuItemVariant, PricingType } from "@/lib/types";
 import { readStorage, writeStorage } from "./storage";
-import { seedAddOns, seedMenuItems } from "./seed";
+import { seedAddOns, seedMenuGroups, seedMenuItems } from "./seed";
 
 const MENU_ITEMS_KEY = "monkey-pos:menu-items";
 const ADD_ONS_KEY = "monkey-pos:add-ons";
+const MENU_GROUPS_KEY = "monkey-pos:menu-groups";
 
 export interface CreateMenuItemInput {
   category: MenuCategory;
+  groupId: string | null;
   name: string;
   description: string;
   pricingType: PricingType;
   basePrice: number | null;
+  variants: MenuItemVariant[];
 }
 
 export type UpdateMenuItemInput = Partial<CreateMenuItemInput> & { isAvailable?: boolean };
+
+export interface CreateMenuGroupInput {
+  category: MenuCategory;
+  name: string;
+}
 
 export interface CreateAddOnInput {
   category: MenuCategory;
@@ -35,11 +43,23 @@ export interface MenuRepository {
   createAddOn(input: CreateAddOnInput): Promise<AddOn>;
   updateAddOn(id: string, input: UpdateAddOnInput): Promise<AddOn>;
   removeAddOn(id: string): Promise<void>;
+
+  listGroups(): Promise<MenuGroup[]>;
+  createGroup(input: CreateMenuGroupInput): Promise<MenuGroup>;
+  renameGroup(id: string, name: string): Promise<MenuGroup>;
+  removeGroup(id: string): Promise<void>;
 }
 
 class LocalStorageMenuRepository implements MenuRepository {
   private readItems(): MenuItem[] {
-    return readStorage(MENU_ITEMS_KEY, seedMenuItems);
+    const items = readStorage(MENU_ITEMS_KEY, seedMenuItems);
+    // Normalize records written before groupId/variants existed, so stale localStorage
+    // data from earlier sessions doesn't crash consumers expecting these fields.
+    return items.map((item) => ({
+      ...item,
+      groupId: item.groupId ?? null,
+      variants: item.variants ?? [],
+    }));
   }
 
   private writeItems(items: MenuItem[]): void {
@@ -54,6 +74,14 @@ class LocalStorageMenuRepository implements MenuRepository {
     writeStorage(ADD_ONS_KEY, addOns);
   }
 
+  private readGroups(): MenuGroup[] {
+    return readStorage(MENU_GROUPS_KEY, seedMenuGroups);
+  }
+
+  private writeGroups(groups: MenuGroup[]): void {
+    writeStorage(MENU_GROUPS_KEY, groups);
+  }
+
   async listMenuItems(): Promise<MenuItem[]> {
     return this.readItems();
   }
@@ -63,10 +91,12 @@ class LocalStorageMenuRepository implements MenuRepository {
     const item: MenuItem = {
       id: `menu_${nanoid(8)}`,
       category: input.category,
+      groupId: input.groupId ?? null,
       name: input.name,
       description: input.description,
       pricingType: input.pricingType,
       basePrice: input.pricingType === "FIXED" ? input.basePrice : null,
+      variants: input.variants ?? [],
       isAvailable: true,
       createdAt: new Date().toISOString(),
     };
@@ -129,6 +159,44 @@ class LocalStorageMenuRepository implements MenuRepository {
 
   async removeAddOn(id: string): Promise<void> {
     this.writeAddOns(this.readAddOns().filter((addOn) => addOn.id !== id));
+  }
+
+  async listGroups(): Promise<MenuGroup[]> {
+    return this.readGroups();
+  }
+
+  async createGroup(input: CreateMenuGroupInput): Promise<MenuGroup> {
+    const groups = this.readGroups();
+    const maxSortOrder = groups
+      .filter((g) => g.category === input.category)
+      .reduce((max, g) => Math.max(max, g.sortOrder), -1);
+    const group: MenuGroup = {
+      id: `menugroup_${nanoid(8)}`,
+      category: input.category,
+      name: input.name,
+      sortOrder: maxSortOrder + 1,
+    };
+    this.writeGroups([...groups, group]);
+    return group;
+  }
+
+  async renameGroup(id: string, name: string): Promise<MenuGroup> {
+    const groups = this.readGroups();
+    let updated: MenuGroup | undefined;
+    const next = groups.map((g) => {
+      if (g.id !== id) return g;
+      updated = { ...g, name };
+      return updated;
+    });
+    if (!updated) throw new Error(`Menu group ${id} not found`);
+    this.writeGroups(next);
+    return updated;
+  }
+
+  async removeGroup(id: string): Promise<void> {
+    const items = this.readItems();
+    this.writeItems(items.map((item) => (item.groupId === id ? { ...item, groupId: null } : item)));
+    this.writeGroups(this.readGroups().filter((g) => g.id !== id));
   }
 }
 
