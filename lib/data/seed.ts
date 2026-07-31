@@ -1,5 +1,5 @@
 import type { AddOn, MenuItem, RestaurantTable, User } from "@/lib/types";
-import { hashPin } from "./pin";
+import { hashPassword, hashPin } from "./pin";
 
 export const seedUsers: User[] = [
   {
@@ -7,6 +7,7 @@ export const seedUsers: User[] = [
     name: "Alex Owner",
     email: "owner@monkeypos.dev",
     pinHash: hashPin("1234"),
+    passwordHash: hashPassword("owner123"),
     role: "OWNER_ADMIN",
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -16,6 +17,7 @@ export const seedUsers: User[] = [
     name: "Sam Manager",
     email: "manager@monkeypos.dev",
     pinHash: hashPin("2345"),
+    passwordHash: hashPassword("manager123"),
     role: "MANAGER",
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -25,6 +27,7 @@ export const seedUsers: User[] = [
     name: "Jamie Cashier",
     email: null,
     pinHash: hashPin("1111"),
+    passwordHash: null,
     role: "CASHIER",
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -34,6 +37,7 @@ export const seedUsers: User[] = [
     name: "Riley Cashier",
     email: null,
     pinHash: hashPin("2222"),
+    passwordHash: null,
     role: "CASHIER",
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",

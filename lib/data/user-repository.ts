@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import type { Role, User } from "@/lib/types";
 import { readStorage, writeStorage } from "./storage";
 import { seedUsers } from "./seed";
-import { hashPin } from "./pin";
+import { hashPassword, hashPin } from "./pin";
 
 const STORAGE_KEY = "monkey-pos:users";
 
@@ -10,11 +10,14 @@ export interface CreateUserInput {
   name: string;
   email: string | null;
   pin: string;
+  // Only meaningful for OWNER_ADMIN/MANAGER; CASHIER stays PIN-only.
+  password?: string | null;
   role: Role;
 }
 
-export type UpdateUserInput = Partial<Omit<CreateUserInput, "pin">> & {
+export type UpdateUserInput = Partial<Omit<CreateUserInput, "pin" | "password">> & {
   pin?: string;
+  password?: string | null;
   isActive?: boolean;
 };
 
@@ -45,6 +48,7 @@ class LocalStorageUserRepository implements UserRepository {
       name: input.name,
       email: input.email,
       pinHash: hashPin(input.pin),
+      passwordHash: input.password ? hashPassword(input.password) : null,
       role: input.role,
       isActive: true,
       createdAt: new Date().toISOString(),
@@ -58,11 +62,13 @@ class LocalStorageUserRepository implements UserRepository {
     let updated: User | undefined;
     const next = users.map((user) => {
       if (user.id !== id) return user;
-      const { pin, ...rest } = input;
+      const { pin, password, ...rest } = input;
       updated = {
         ...user,
         ...rest,
         pinHash: pin ? hashPin(pin) : user.pinHash,
+        passwordHash:
+          password === undefined ? user.passwordHash : password ? hashPassword(password) : null,
       };
       return updated;
     });
