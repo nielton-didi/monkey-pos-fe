@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm, useWatch, Controller } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -31,28 +31,23 @@ function buildSchema(mode: "create" | "edit") {
   return z
     .object({
       name: z.string().trim().min(2, "Name is required"),
+      username: z
+        .string()
+        .trim()
+        .min(3, "Username must be at least 3 characters")
+        .regex(/^[a-zA-Z0-9._-]+$/, "Only letters, numbers, dots, underscores, and hyphens"),
       email: z.string().trim().optional().or(z.literal("")),
       role: z.enum(["OWNER_ADMIN", "MANAGER", "CASHIER"]),
-      pin: z.string().optional().or(z.literal("")),
       password: z.string().optional().or(z.literal("")),
       isActive: z.boolean(),
     })
     .superRefine((data, ctx) => {
-      const needsEmail = data.role !== "CASHIER";
-      if (needsEmail && !data.email) {
-        ctx.addIssue({ code: "custom", path: ["email"], message: "Email is required for this role" });
-      } else if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+      if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
         ctx.addIssue({ code: "custom", path: ["email"], message: "Enter a valid email" });
       }
 
-      if (mode === "create" && !data.pin) {
-        ctx.addIssue({ code: "custom", path: ["pin"], message: "PIN is required" });
-      } else if (data.pin && !/^\d{4,6}$/.test(data.pin)) {
-        ctx.addIssue({ code: "custom", path: ["pin"], message: "PIN must be 4-6 digits" });
-      }
-
-      if (needsEmail && mode === "create" && !data.password) {
-        ctx.addIssue({ code: "custom", path: ["password"], message: "Password is required for this role" });
+      if (mode === "create" && !data.password) {
+        ctx.addIssue({ code: "custom", path: ["password"], message: "Password is required" });
       } else if (data.password && data.password.length < 6) {
         ctx.addIssue({
           code: "custom",
@@ -67,9 +62,9 @@ type FormValues = z.infer<ReturnType<typeof buildSchema>>;
 
 const emptyValues: FormValues = {
   name: "",
+  username: "",
   email: "",
   role: "CASHIER",
-  pin: "",
   password: "",
   isActive: true,
 };
@@ -102,9 +97,9 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
       user
         ? {
             name: user.name,
+            username: user.username,
             email: user.email ?? "",
             role: user.role,
-            pin: "",
             password: "",
             isActive: user.isActive,
           }
@@ -112,18 +107,15 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
     );
   }, [open, user, reset]);
 
-  const role = useWatch({ control, name: "role" });
-  const needsPassword = role !== "CASHIER";
-
   async function onSubmit(values: FormValues) {
     try {
       if (mode === "create") {
         await createUser.mutateAsync({
           name: values.name,
+          username: values.username,
           email: values.email || null,
           // Required by the schema's superRefine in create mode.
-          pin: values.pin ?? "",
-          password: values.password || null,
+          password: values.password ?? "",
           role: values.role,
         });
         toast.success("User created");
@@ -132,18 +124,18 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
           id: user.id,
           input: {
             name: values.name,
+            username: values.username,
             email: values.email || null,
             role: values.role,
             isActive: values.isActive,
-            ...(values.pin ? { pin: values.pin } : {}),
             ...(values.password ? { password: values.password } : {}),
           },
         });
         toast.success("User updated");
       }
       onOpenChange(false);
-    } catch {
-      toast.error("Something went wrong");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Something went wrong");
     }
   }
 
@@ -154,8 +146,8 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
           <DialogTitle>{mode === "create" ? "Add user" : `Edit ${user?.name}`}</DialogTitle>
           <DialogDescription>
             {mode === "create"
-              ? "Create a staff account and assign their role and PIN."
-              : "Update account details. Leave PIN/password blank to keep the current one."}
+              ? "Create a staff account and assign their role and login credentials."
+              : "Update account details. Leave password blank to keep the current one."}
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
@@ -163,6 +155,12 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
             <FieldLabel htmlFor="name">Name</FieldLabel>
             <Input id="name" {...register("name")} />
             <FieldError errors={[errors.name]} />
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="username">Username</FieldLabel>
+            <Input id="username" autoComplete="off" {...register("username")} />
+            <FieldError errors={[errors.username]} />
           </Field>
 
           <Field>
@@ -188,26 +186,18 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="email">Email{needsPassword ? "" : " (optional)"}</FieldLabel>
+            <FieldLabel htmlFor="email">Email (optional)</FieldLabel>
             <Input id="email" type="email" {...register("email")} />
             <FieldError errors={[errors.email]} />
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="pin">PIN{mode === "edit" ? " (leave blank to keep current)" : ""}</FieldLabel>
-            <Input id="pin" inputMode="numeric" {...register("pin")} />
-            <FieldError errors={[errors.pin]} />
+            <FieldLabel htmlFor="password">
+              Password{mode === "edit" ? " (leave blank to keep current)" : ""}
+            </FieldLabel>
+            <Input id="password" type="password" autoComplete="new-password" {...register("password")} />
+            <FieldError errors={[errors.password]} />
           </Field>
-
-          {needsPassword && (
-            <Field>
-              <FieldLabel htmlFor="password">
-                Password{mode === "edit" ? " (leave blank to keep current)" : ""}
-              </FieldLabel>
-              <Input id="password" type="password" {...register("password")} />
-              <FieldError errors={[errors.password]} />
-            </Field>
-          )}
 
           {mode === "edit" && (
             <Field orientation="horizontal">

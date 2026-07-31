@@ -47,8 +47,8 @@ export default function UsersPage() {
     try {
       await updateUser.mutateAsync({ id: user.id, input: { isActive: !user.isActive } });
       toast.success(user.isActive ? "User deactivated" : "User activated");
-    } catch {
-      toast.error("Something went wrong");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Something went wrong");
     }
   }
 
@@ -72,6 +72,7 @@ export default function UsersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
+                  <TableHead>Username</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
@@ -82,6 +83,7 @@ export default function UsersPage() {
                 {users?.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell>{user.name}</TableCell>
+                    <TableCell>{user.username}</TableCell>
                     <TableCell>{user.email ?? "—"}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">{user.role}</Badge>
