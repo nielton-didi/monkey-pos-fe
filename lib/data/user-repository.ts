@@ -2,22 +2,20 @@ import { nanoid } from "nanoid";
 import type { Role, User } from "@/lib/types";
 import { readStorage, writeStorage } from "./storage";
 import { seedUsers } from "./seed";
-import { hashPassword, hashPin } from "./pin";
+import { hashPassword } from "./password";
 
 const STORAGE_KEY = "monkey-pos:users";
 
 export interface CreateUserInput {
   name: string;
+  username: string;
   email: string | null;
-  pin: string;
-  // Only meaningful for OWNER_ADMIN/MANAGER; CASHIER stays PIN-only.
-  password?: string | null;
+  password: string;
   role: Role;
 }
 
-export type UpdateUserInput = Partial<Omit<CreateUserInput, "pin" | "password">> & {
-  pin?: string;
-  password?: string | null;
+export type UpdateUserInput = Partial<Omit<CreateUserInput, "password">> & {
+  password?: string;
   isActive?: boolean;
 };
 
@@ -26,6 +24,10 @@ export interface UserRepository {
   create(input: CreateUserInput): Promise<User>;
   update(id: string, input: UpdateUserInput): Promise<User>;
   remove(id: string): Promise<void>;
+}
+
+function normalizeUsername(username: string): string {
+  return username.trim().toLowerCase();
 }
 
 class LocalStorageUserRepository implements UserRepository {
@@ -43,12 +45,17 @@ class LocalStorageUserRepository implements UserRepository {
 
   async create(input: CreateUserInput): Promise<User> {
     const users = this.read();
+    const username = normalizeUsername(input.username);
+    if (users.some((u) => normalizeUsername(u.username) === username)) {
+      throw new Error(`Username "${input.username}" is already taken`);
+    }
+
     const user: User = {
       id: `usr_${nanoid(8)}`,
       name: input.name,
+      username,
       email: input.email,
-      pinHash: hashPin(input.pin),
-      passwordHash: input.password ? hashPassword(input.password) : null,
+      passwordHash: hashPassword(input.password),
       role: input.role,
       isActive: true,
       createdAt: new Date().toISOString(),
@@ -59,16 +66,22 @@ class LocalStorageUserRepository implements UserRepository {
 
   async update(id: string, input: UpdateUserInput): Promise<User> {
     const users = this.read();
+    if (input.username) {
+      const username = normalizeUsername(input.username);
+      if (users.some((u) => u.id !== id && normalizeUsername(u.username) === username)) {
+        throw new Error(`Username "${input.username}" is already taken`);
+      }
+    }
+
     let updated: User | undefined;
     const next = users.map((user) => {
       if (user.id !== id) return user;
-      const { pin, password, ...rest } = input;
+      const { password, username, ...rest } = input;
       updated = {
         ...user,
         ...rest,
-        pinHash: pin ? hashPin(pin) : user.pinHash,
-        passwordHash:
-          password === undefined ? user.passwordHash : password ? hashPassword(password) : null,
+        username: username ? normalizeUsername(username) : user.username,
+        passwordHash: password ? hashPassword(password) : user.passwordHash,
       };
       return updated;
     });
