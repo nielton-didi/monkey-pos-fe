@@ -1,13 +1,38 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/jwt";
+import { routeRoles } from "@/lib/route-roles";
 
-// Phase 0 stub — Phase 1 wires this up to redirect unauthenticated requests
-// to /login once real sessions exist (see the plan's Phase 1 section).
-// Every Server Action / route handler must still independently verify the
-// session via a verifySession() DAL helper; this proxy is only the outer
-// redirect-if-unauthenticated check, not the source of truth.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature required by the proxy file convention
-export function proxy(request: NextRequest) {
+const publicRoutes = ["/login"];
+
+function matchesRoute(pathname: string, route: string) {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+// Optimistic checks only: decrypts the session cookie's signed payload
+// (userId + role) and redirects, but never touches the mock/real data store.
+// Every Server Action / route handler must still call verifySession() from
+// lib/auth/dal.ts independently — see the plan's Phase 1 section.
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const isPublicRoute = publicRoutes.some((route) => matchesRoute(pathname, route));
+  const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
+
+  if (!session && !isPublicRoute) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  if (session && isPublicRoute) {
+    return NextResponse.redirect(new URL("/tables", request.url));
+  }
+
+  if (session) {
+    const gatedRoute = Object.keys(routeRoles).find((route) => matchesRoute(pathname, route));
+    if (gatedRoute && !routeRoles[gatedRoute].includes(session.role)) {
+      return NextResponse.redirect(new URL("/tables", request.url));
+    }
+  }
+
   return NextResponse.next();
 }
 
