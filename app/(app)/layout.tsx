@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Sidebar,
   SidebarContent,
@@ -19,8 +19,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { LogOut } from "lucide-react";
 import { navItems } from "@/lib/nav-config";
 import { useSessionStore } from "@/lib/store/session-store";
+import { useHydrateSession } from "@/lib/hooks/use-hydrate-session";
+import { logoutAction } from "@/lib/auth/actions";
 
 function initials(name: string) {
   return name
@@ -33,13 +37,20 @@ function initials(name: string) {
 
 export default function AppShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  useHydrateSession();
   const currentUser = useSessionStore((state) => state.currentUser);
+  const setCurrentUser = useSessionStore((state) => state.setCurrentUser);
 
-  // Phase 0: no login exists yet, so show every nav item. Once Phase 1 wires
-  // up real sessions, this filters down to what currentUser.role can see.
   const visibleItems = currentUser
     ? navItems.filter((item) => item.roles.includes(currentUser.role))
-    : navItems;
+    : [];
+
+  async function handleLogout() {
+    await logoutAction();
+    setCurrentUser(null);
+    router.replace("/login");
+  }
 
   return (
     <SidebarProvider>
@@ -69,17 +80,22 @@ export default function AppShellLayout({ children }: { children: React.ReactNode
         </SidebarContent>
         <SidebarFooter className="px-3 py-3">
           {currentUser ? (
-            <div className="flex items-center gap-2">
-              <Avatar className="size-7">
-                <AvatarFallback>{initials(currentUser.name)}</AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col leading-tight">
-                <span className="text-xs font-medium">{currentUser.name}</span>
-                <span className="text-muted-foreground text-xs">{currentUser.role}</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Avatar className="size-7">
+                  <AvatarFallback>{initials(currentUser.name)}</AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col leading-tight">
+                  <span className="text-xs font-medium">{currentUser.name}</span>
+                  <span className="text-muted-foreground text-xs">{currentUser.role}</span>
+                </div>
               </div>
+              <Button variant="ghost" size="icon" className="size-7" onClick={handleLogout} aria-label="Log out">
+                <LogOut className="size-4" />
+              </Button>
             </div>
           ) : (
-            <span className="text-muted-foreground text-xs">Not signed in</span>
+            <span className="text-muted-foreground text-xs">Signing in…</span>
           )}
         </SidebarFooter>
       </Sidebar>
