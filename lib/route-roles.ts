@@ -8,5 +8,6 @@ export const routeRoles: Record<string, Role[]> = {
   "/table-management": ["OWNER_ADMIN", "MANAGER"],
   "/menu-management": ["OWNER_ADMIN", "MANAGER"],
   "/shift": ["OWNER_ADMIN", "MANAGER", "CASHIER"],
+  "/suppliers": ["OWNER_ADMIN", "MANAGER", "CASHIER"],
   "/users": ["OWNER_ADMIN"],
 };

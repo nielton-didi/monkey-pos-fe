@@ -27,6 +27,10 @@ import { useSessionStore } from "@/lib/store/session-store";
 import { useHydrateSession } from "@/lib/hooks/use-hydrate-session";
 import { logoutAction } from "@/lib/auth/actions";
 
+function isActiveRoute(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 function initials(name: string) {
   return name
     .split(" ")
@@ -67,7 +71,7 @@ export default function AppShellLayout({ children }: { children: React.ReactNode
                 {visibleItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
-                      isActive={pathname === item.href}
+                      isActive={isActiveRoute(pathname, item.href)}
                       render={<Link href={item.href} />}
                     >
                       <item.icon />

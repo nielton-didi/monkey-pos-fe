@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutGrid, UtensilsCrossed, Table2, Wallet, Users } from "lucide-react";
+import { LayoutGrid, UtensilsCrossed, Table2, Wallet, Truck, Users } from "lucide-react";
 import type { Role } from "@/lib/types";
 import { routeRoles } from "@/lib/route-roles";
 
@@ -34,6 +34,12 @@ export const navItems: NavItem[] = [
     label: "Cash & Shift",
     icon: Wallet,
     roles: routeRoles["/shift"],
+  },
+  {
+    href: "/suppliers",
+    label: "Suppliers",
+    icon: Truck,
+    roles: routeRoles["/suppliers"],
   },
   {
     href: "/users",
