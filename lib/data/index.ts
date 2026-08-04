@@ -5,3 +5,5 @@ export * from "./auth-repository";
 export * from "./order-repository";
 export * from "./shift-repository";
 export * from "./cash-transaction-repository";
+export * from "./supplier-repository";
+export * from "./payment-repository";
