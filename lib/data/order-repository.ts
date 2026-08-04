@@ -31,6 +31,11 @@ export interface CancelOrderInput {
   cancelledByUserId: string;
 }
 
+export interface ApplyPaymentAllocation {
+  orderItemId: string;
+  amountApplied: number;
+}
+
 export interface UpdateOrderItemInput {
   variantId: string | null;
   variantNameSnapshot: string | null;
@@ -48,6 +53,7 @@ export interface OrderRepository {
   removeItem(orderId: string, itemId: string, input: RemoveOrderItemInput): Promise<Order>;
   updateItem(orderId: string, itemId: string, input: UpdateOrderItemInput): Promise<Order>;
   cancelOrder(orderId: string, input: CancelOrderInput): Promise<Order>;
+  applyPayment(orderId: string, allocations: ApplyPaymentAllocation[]): Promise<Order>;
 }
 
 function buildOrderItem(input: AddOrderItemInput, orderId: string): OrderItem {
@@ -105,7 +111,9 @@ class LocalStorageOrderRepository implements OrderRepository {
   }
 
   async getActiveByTableId(tableId: string): Promise<Order | undefined> {
-    return this.read().find((order) => order.tableId === tableId && order.status === "OPEN");
+    return this.read().find(
+      (order) => order.tableId === tableId && (order.status === "OPEN" || order.status === "PARTIALLY_PAID")
+    );
   }
 
   async createOrder(input: CreateOrderInput): Promise<Order> {
@@ -157,6 +165,7 @@ class LocalStorageOrderRepository implements OrderRepository {
       const items = order.items.map((item) => {
         if (item.id !== itemId) return item;
         if (item.removedAt) throw new Error(`Order item ${itemId} is already removed`);
+        if (item.paidAmount > 0) throw new Error(`Order item ${itemId} has already been paid for and can't be removed`);
         foundItem = true;
         return {
           ...item,
@@ -183,6 +192,7 @@ class LocalStorageOrderRepository implements OrderRepository {
       const items = order.items.map((item) => {
         if (item.id !== itemId) return item;
         if (item.removedAt) throw new Error(`Order item ${itemId} has been removed`);
+        if (item.paidAmount > 0) throw new Error(`Order item ${itemId} has already been paid for and can't be edited`);
         foundItem = true;
         const addOns: OrderItemAddOn[] = input.addOns.map((addOn) => ({
           id: `orditmaddon_${nanoid(8)}`,
@@ -228,6 +238,37 @@ class LocalStorageOrderRepository implements OrderRepository {
     if (!updated) throw new Error(`Order ${orderId} not found`);
     this.write(next);
     await tableRepository.setStatus(updated.tableId, "VACANT", null);
+    return updated;
+  }
+
+  async applyPayment(orderId: string, allocations: ApplyPaymentAllocation[]): Promise<Order> {
+    const orders = this.read();
+    let updated: Order | undefined;
+    const next = orders.map((order) => {
+      if (order.id !== orderId) return order;
+      if (order.status !== "OPEN" && order.status !== "PARTIALLY_PAID") {
+        throw new Error(`Order ${orderId} is not open for payment`);
+      }
+      const items = order.items.map((item) => {
+        const allocation = allocations.find((a) => a.orderItemId === item.id);
+        if (!allocation) return item;
+        if (item.removedAt) throw new Error(`Order item ${item.id} has been removed`);
+        return { ...item, paidAmount: Math.round((item.paidAmount + allocation.amountApplied) * 100) / 100 };
+      });
+      const fullySettled = items.filter((item) => !item.removedAt).every((item) => item.paidAmount >= item.lineTotal);
+      updated = {
+        ...order,
+        items,
+        status: fullySettled ? "PAID_CLOSED" : "PARTIALLY_PAID",
+        closedAt: fullySettled ? new Date().toISOString() : order.closedAt,
+      };
+      return updated;
+    });
+    if (!updated) throw new Error(`Order ${orderId} not found`);
+    this.write(next);
+    if (updated.status === "PAID_CLOSED") {
+      await tableRepository.setStatus(updated.tableId, "VACANT", null);
+    }
     return updated;
   }
 }

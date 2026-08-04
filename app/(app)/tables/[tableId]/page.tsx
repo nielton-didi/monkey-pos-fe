@@ -32,6 +32,7 @@ import { useUsers } from "@/lib/hooks/use-users";
 import { useOrderDraftStore } from "@/lib/store/order-draft-store";
 import { useSessionStore } from "@/lib/store/session-store";
 import { MenuItemDetailDialog } from "./menu-item-detail-dialog";
+import { PaymentDialog } from "./payment-dialog";
 import { RemarkConfirmDialog } from "./remark-confirm-dialog";
 import type { MenuCategory, MenuItem, OrderItem } from "@/lib/types";
 import type { AddOrderItemInput } from "@/lib/data/order-repository";
@@ -165,6 +166,7 @@ export default function TableOrderPage() {
   const [discardAlertOpen, setDiscardAlertOpen] = useState(false);
   const [deletingItem, setDeletingItem] = useState<OrderItem | null>(null);
   const [cancelOrderDialogOpen, setCancelOrderDialogOpen] = useState(false);
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
 
   const table = tables?.find((t) => t.id === tableId) ?? null;
   const orderPageStatus: "DRAFT" | "EDITING" | "CONFIRMED" = !activeOrder ? "DRAFT" : isEditing ? "EDITING" : "CONFIRMED";
@@ -292,7 +294,13 @@ export default function TableOrderPage() {
   }
 
   function handleMakePayment() {
-    toast("Payment flow isn't built yet.");
+    setPaymentDialogOpen(true);
+  }
+
+  function handlePaymentSettled() {
+    clearCart();
+    setIsEditing(false);
+    router.push("/tables");
   }
 
   async function confirmRemoveItem(remark: string) {
@@ -361,9 +369,10 @@ export default function TableOrderPage() {
           <Badge variant={orderPageStatus === "CONFIRMED" ? "default" : "secondary"}>
             {orderPageStatus === "DRAFT" ? "Draft" : orderPageStatus === "EDITING" ? "Editing" : "Confirmed"}
           </Badge>
+          {activeOrder?.status === "PARTIALLY_PAID" && <Badge variant="outline">Partially paid</Badge>}
         </div>
         <div className="flex items-center gap-2">
-          {activeOrder && (
+          {activeOrder && activeOrder.status !== "PARTIALLY_PAID" && (
             <Button variant="destructive" size="sm" onClick={() => setCancelOrderDialogOpen(true)}>
               Delete order
             </Button>
@@ -412,7 +421,13 @@ export default function TableOrderPage() {
                 </p>
                 <div className="flex flex-col gap-2">
                   {activeOrder.items.map((item) => {
-                    const editable = isEditing && !item.removedAt && menuItems?.some((m) => m.id === item.menuItemId);
+                    const isPaid = !item.removedAt && item.paidAmount >= item.lineTotal;
+                    const isPartiallyPaid = !item.removedAt && !isPaid && item.paidAmount > 0;
+                    const editable =
+                      isEditing &&
+                      !item.removedAt &&
+                      item.paidAmount === 0 &&
+                      menuItems?.some((m) => m.id === item.menuItemId);
                     return (
                       <div
                         key={item.id}
@@ -437,7 +452,7 @@ export default function TableOrderPage() {
                             <span className={item.removedAt ? "text-muted-foreground line-through" : ""}>
                               {formatPrice(item.lineTotal)}
                             </span>
-                            {!item.removedAt && (
+                            {!item.removedAt && item.paidAmount === 0 && (
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -454,6 +469,16 @@ export default function TableOrderPage() {
                         {item.removedAt && (
                           <p className="text-destructive text-xs">
                             Removed by {userName(item.removedByUserId)}: {`"${item.removedReason}"`}
+                          </p>
+                        )}
+                        {isPaid && (
+                          <Badge variant="outline" className="mt-1">
+                            Paid
+                          </Badge>
+                        )}
+                        {isPartiallyPaid && (
+                          <p className="text-muted-foreground text-xs">
+                            {formatPrice(item.paidAmount)} of {formatPrice(item.lineTotal)} paid
                           </p>
                         )}
                       </div>
@@ -553,6 +578,16 @@ export default function TableOrderPage() {
         isSubmitting={removeOrderItem.isPending}
         onConfirm={confirmRemoveItem}
       />
+
+      {activeOrder && currentUser && (
+        <PaymentDialog
+          open={paymentDialogOpen}
+          onOpenChange={setPaymentDialogOpen}
+          order={activeOrder}
+          currentUserId={currentUser.id}
+          onSettled={handlePaymentSettled}
+        />
+      )}
 
       <RemarkConfirmDialog
         open={cancelOrderDialogOpen}
