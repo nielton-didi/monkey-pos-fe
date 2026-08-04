@@ -18,11 +18,16 @@ export interface OrderItem {
   orderId: string;
   menuItemId: string;
   nameSnapshot: string;
+  variantId: string | null;
+  variantNameSnapshot: string | null;
   unitPriceSnapshot: number;
   quantity: number;
   lineTotal: number;
   paidAmount: number;
   addOns: OrderItemAddOn[];
+  removedAt: string | null;
+  removedReason: string | null;
+  removedByUserId: string | null;
 }
 
 export interface Order {
@@ -34,4 +39,6 @@ export interface Order {
   createdByUserId: string;
   totalAmount: number;
   items: OrderItem[];
+  cancelledReason: string | null;
+  cancelledByUserId: string | null;
 }
