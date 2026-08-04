@@ -20,6 +20,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { LogOut } from "lucide-react";
 import { navItems } from "@/lib/nav-config";
 import { useSessionStore } from "@/lib/store/session-store";
@@ -55,7 +56,7 @@ export default function AppShellLayout({ children }: { children: React.ReactNode
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader className="px-3 py-3">
+        <SidebarHeader className="h-12 flex-row items-center justify-start border-b border-sidebar-border px-3 py-0">
           <span className="text-sm font-semibold tracking-tight">Monkey POS</span>
         </SidebarHeader>
         <SidebarContent>
@@ -102,8 +103,10 @@ export default function AppShellLayout({ children }: { children: React.ReactNode
       <SidebarInset>
         <header className="flex h-12 items-center gap-2 border-b px-3">
           <SidebarTrigger />
-          <Separator orientation="vertical" className="h-5" />
           <span className="text-sm font-medium">Monkey POS</span>
+          <div className="ml-auto flex items-center">
+            <ThemeToggle />
+          </div>
         </header>
         <div className="flex-1 p-4">{children}</div>
       </SidebarInset>
